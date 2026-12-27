@@ -40,7 +40,7 @@ That pulls the latest release. To pin a version, swap `latest/download` for `dow
 {
   "statusLine": {
     "type": "command",
-    "command": "~/.claude/statusline.sh"
+    "command": "bash ~/.claude/statusline.sh"
   }
 }
 ```
@@ -49,10 +49,12 @@ Start a new session and it's there.
 
 ### Windows
 
-Same two steps, run from Git Bash. The one requirement is [Git for Windows](https://git-scm.com/download/win) or WSL:
+Same two steps, run from Git Bash. The one requirement is [Git for Windows](https://git-scm.com/download/win):
 
-- **With either installed**, the status line shows up whichever terminal you started Claude Code in - PowerShell, cmd and Windows Terminal all work.
-- **With neither**, Claude Code falls back to PowerShell, which can't run a Bash script, so you get an empty status line and no error. *A PowerShell version is coming.*
+- **With it installed**, the status line shows up whichever terminal you started Claude Code in - PowerShell, cmd and Windows Terminal all work.
+- **Without it**, Claude Code falls back to PowerShell, which can't run a Bash script, so you get an empty status line and no error. *A PowerShell version is coming.*
+
+Running Claude Code inside WSL? Follow the Linux steps there; Git for Windows isn't needed.
 
 Use forward slashes in the `settings.json` path (`C:/Users/you/...`) — Git Bash reads backslashes as escapes and fails silently.
 
@@ -73,7 +75,7 @@ chmod +x ~/.claude/statusline.sh
 Environment variables, set inline in the command:
 
 ```json
-"command": "CCSL_ICONS=nerd ~/.claude/statusline.sh"
+"command": "CCSL_ICONS=nerd bash ~/.claude/statusline.sh"
 ```
 
 or in `~/.config/cc-statusline/config.sh`:
