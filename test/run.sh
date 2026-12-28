@@ -45,7 +45,7 @@ render() { # $1 payload, then VAR=value overrides; no colour or icons by default
 reset_config() { rm -f "$CLAUDE_CONFIG_DIR/settings.json" "$CLAUDE_CONFIG_DIR/.claude.json" "$CCSL_CONFIG"; }
 
 ctx() { # $1 tokens, $2 percentage, $3 full window
-  printf '{"model":{"id":"claude-opus-5[1m]","display_name":"Opus 5"},"context_window":{"context_window_size":%s,"used_percentage":%s,"current_usage":{"input_tokens":%s,"output_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}}' "$3" "$2" "$1"
+  printf '{"model":{"id":"claude-opus-5[1m]","display_name":"Opus 5"},"context_window":{"context_window_size":%s,"used_percentage":%s,"current_usage":{"input_tokens":%s,"output_tokens":9999,"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}}' "$3" "$2" "$1"
 }
 
 limit() { # $1 percentage, $2 resets_at
@@ -81,6 +81,7 @@ run_tests() {
   ok "empty object" "" "$(render '{}')"
   ok "empty input" "" "$(render '')"
   ok "no rate limits, no effort" "Opus 5|8% 17k/200k" "$(render "$(ctx 16800 8.4 200000)")"
+  ok "before the first response" "Opus 5" "$(render '{"model":{"id":"claude-opus-5","display_name":"Opus 5"},"context_window":{"context_window_size":200000,"used_percentage":null,"current_usage":null}}')"
   ok "only the 7d limit" "7d 41% 2d" \
     "$(render '{"rate_limits":{"seven_day":{"used_percentage":41.2,"resets_at":'$(( now + 193230 ))'}}}')"
   ok "null 5h limit" "7d 41% 2d" \
@@ -104,6 +105,27 @@ run_tests() {
   ok "context 75 is red" "${s}31m75%${s}0m 150k/200k" \
     "$(render "$(ctx 150000 75 200000)" CCSL_COLOR=auto CCSL_SEGMENTS=context)"
   ok "NO_COLOR" "5h 80% 0m" "$(render "$(limit 80 1)" CCSL_COLOR=auto NO_COLOR=1)"
+
+  # Auto-compact window. The lookup needs jq; without it the size is left out.
+  s=/600k; [ "$MODE" = nojq ] && s=""
+  ok "unknown window" "10% 57k" "$(render "$(ctx 57000 9.5 1000000)" CCSL_SEGMENTS=context)"
+
+  echo '{"modelSettings":{"claude-opus-5":{"autoCompactWindow":600000}},"autoCompactWindow":300000}' \
+    > "$CLAUDE_CONFIG_DIR/settings.json"
+  ok "window saved for the model" "10% 57k$s" "$(render "$(ctx 57000 9.5 1000000)" CCSL_SEGMENTS=context)"
+  ok "saved window that disagrees" "6% 57k/1M" "$(render "$(ctx 57000 5.7 1000000)" CCSL_SEGMENTS=context)"
+
+  echo '{"autoCompactWindow":600000}' > "$CLAUDE_CONFIG_DIR/settings.json"
+  ok "window saved for all models" "10% 57k$s" "$(render "$(ctx 57000 9.5 1000000)" CCSL_SEGMENTS=context)"
+
+  reset_config
+  echo '{"cachedGrowthBookFeatures":{"a":true,"b":{"windows":{"claude-opus-5":600000}}}}' \
+    > "$CLAUDE_CONFIG_DIR/.claude.json"
+  ok "auto window" "10% 57k$s" "$(render "$(ctx 57000 9.5 1000000)" CCSL_SEGMENTS=context)"
+
+  echo 'not json' > "$CLAUDE_CONFIG_DIR/.claude.json"
+  ok "unreadable cache" "10% 57k" "$(render "$(ctx 57000 9.5 1000000)" CCSL_SEGMENTS=context)"
+  reset_config
 }
 
 case "${1:-all}" in

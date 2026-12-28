@@ -256,6 +256,7 @@ saved_window() {
   [ -r "$f" ] && command -v jq >/dev/null 2>&1 || return 0
   REPLY=$(jq -r --arg id "${MODEL_ID%\[1m\]}" \
     '.modelSettings[$id].autoCompactWindow // .autoCompactWindow // empty' "$f" 2>/dev/null)
+  REPLY=${REPLY%$'\r'}
   case $REPLY in *[!0-9]*) REPLY="" ;; esac
 }
 
@@ -271,6 +272,7 @@ auto_window() {
   REPLY=$(jq -r --arg id "${MODEL_ID%\[1m\]}" \
     'first((.cachedGrowthBookFeatures, .cachedFeatureFlags) | objects | .[]
       | objects | .windows | objects | .[$id] | numbers)' "$f" 2>/dev/null)
+  REPLY=${REPLY%$'\r'}
   case $REPLY in *[!0-9]*) REPLY="" ;; esac
 }
 
