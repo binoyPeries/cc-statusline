@@ -69,11 +69,16 @@ parse() {
   fi
 
   # No jq on the box — parse with parameter expansion only.
-  local flat obj cw cu h5 d7 ef tot v k
+  local flat cw cu h5 d7 ef tot v k
   flat=${INPUT//$'\n'/}
-  # Empty rather than the whole document when the object is absent, so the
-  # getters below can't wander off into a neighbouring object's keys.
-  scope() { REPLY=${flat#*\"$1\"*\{}; case $REPLY in "$flat") REPLY="" ;; esac; }
+  # Empty rather than the whole document when the object is absent or null, so
+  # the getters below can't wander off into a neighbouring object's keys.
+  scope() {
+    REPLY=${flat#*\"$1\"*:}
+    case $REPLY in "$flat") REPLY=""; return;; esac
+    REPLY=${REPLY#"${REPLY%%[![:space:]]*}"}
+    case $REPLY in \{*) REPLY=${REPLY#\{} ;; *) REPLY="" ;; esac
+  }
   num() { # $1 haystack, $2 key
     local s=${1#*\"$2\"} v
     case $s in "$1") REPLY=""; return;; esac
@@ -115,7 +120,9 @@ parse() {
 
 MODEL_ID=""; MODEL_NAME=""; EFFORT=""; CTX_USED=0; CTX_SIZE=""; CTX_PCT=""
 H5_PCT=""; H5_RESET=""; D7_PCT=""; D7_RESET=""; REPLY=""
-eval "$(parse)"
+PARSED=$(parse)
+PARSED=${PARSED//$'\r'/}  # jq on Windows can end its lines with CRLF
+eval "$PARSED"
 
 # Bash 5 exposes the clock as a variable; older shells pay for one `date`.
 NOW=${EPOCHSECONDS:-}
@@ -274,6 +281,7 @@ seg_seven_day() { seg_limit "$I_7D" 7d "$D7_PCT" "$D7_RESET"; }
 
 # ---------------------------------------------------------------------- render
 for s in $CCSL_SEGMENTS; do
+  # shellcheck disable=SC2194  # a constant list to look $s up in
   case " model context five_hour seven_day " in
     *" $s "*) "seg_$s" || : ;;
   esac
