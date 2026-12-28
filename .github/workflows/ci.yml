@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call: # release.yml runs these checks before publishing
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: shellcheck --severity=warning statusline.sh test/run.sh
+
+  test:
+    name: test (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux, os: ubuntu-latest, bash: bash }
+          - { name: macOS bash 3.2, os: macos-latest, bash: /bin/bash }
+          - { name: Windows Git Bash, os: windows-latest, bash: bash }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Test with jq
+        run: ${{ matrix.bash }} test/run.sh jq
+      - name: Test without jq
+        if: ${{ !cancelled() }}
+        run: ${{ matrix.bash }} test/run.sh nojq
