@@ -117,7 +117,7 @@ Preview any combination without launching Claude Code: `./statusline.sh --demo`.
 
 Directory, git branch, session cost and the rest were left out because they didn't make my top four, not because they're hard to add. `CCSL_SEGMENTS` reorders what's already there, and a new segment is a small function alongside the existing ones.
 
-`./statusline.sh --demo` feeds the script a sample payload and prints the line, so you can iterate on a segment without launching Claude Code. Issues and pull requests welcome.
+`./statusline.sh --demo` feeds the script a sample payload and prints the line, so you can iterate on a segment without launching Claude Code. `test/run.sh` runs the tests, with and without `jq`; CI runs them on Linux, macOS and Windows. Issues and pull requests welcome.
 
 ## License
 

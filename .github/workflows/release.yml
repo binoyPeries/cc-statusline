@@ -1,0 +1,40 @@
+name: Release
+
+# Pushing a tag like v0.2.0 drafts a release with statusline.sh attached.
+# Nothing reaches users until the draft is published on GitHub.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  draft:
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Check that the tag matches CCSL_VERSION
+        run: |
+          version=$(bash statusline.sh --version)
+          if [ "$version" != "cc-statusline ${GITHUB_REF_NAME#v}" ]; then
+            echo "::error::Tag is $GITHUB_REF_NAME but the script says '$version'"
+            exit 1
+          fi
+
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum statusline.sh > statusline.sh.sha256
+          gh release create "$GITHUB_REF_NAME" statusline.sh statusline.sh.sha256 \
+            --verify-tag --draft --generate-notes --title "$GITHUB_REF_NAME"
