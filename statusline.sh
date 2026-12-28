@@ -57,7 +57,8 @@ parse() {
       "MODEL_ID=\(.model.id | n)",
       "MODEL_NAME=\(.model.display_name | n)",
       "EFFORT=\(.effort.level | n)",
-      "CTX_USED=\((($u.input_tokens//0)+($u.output_tokens//0)
+      # Input side only: used_percentage leaves output tokens out too.
+      "CTX_USED=\((($u.input_tokens//0)
                   +($u.cache_creation_input_tokens//0)+($u.cache_read_input_tokens//0)) | n)",
       "CTX_SIZE=\(.context_window.context_window_size | n)",
       "CTX_PCT=\(.context_window.used_percentage | n)",
@@ -101,7 +102,7 @@ parse() {
   scope seven_day;      d7=$REPLY
   scope effort;         ef=$REPLY
   tot=0
-  for k in input_tokens output_tokens cache_creation_input_tokens cache_read_input_tokens; do
+  for k in input_tokens cache_creation_input_tokens cache_read_input_tokens; do
     num "$cu" "$k"; v=${REPLY%%.*}; tot=$(( tot + ${v:-0} ))
   done
   # Values are single-quoted: display names contain spaces.
@@ -247,18 +248,61 @@ seg_model() {
   add "$out"
 }
 
+# The auto-compact window saved for this model by /autocompact or /config.
+# REPLY is empty when nothing usable is saved, or without jq.
+saved_window() {
+  local f="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"
+  REPLY=""
+  [ -r "$f" ] && command -v jq >/dev/null 2>&1 || return 0
+  REPLY=$(jq -r --arg id "${MODEL_ID%\[1m\]}" \
+    '.modelSettings[$id].autoCompactWindow // .autoCompactWindow // empty' "$f" 2>/dev/null)
+  case $REPLY in *[!0-9]*) REPLY="" ;; esac
+}
+
+# The size "auto" stands for, when no window is saved: Claude Code caches the
+# server's per-model values in .claude.json. That cache is undocumented and its
+# flag has a codename, so match on shape (<flag>.windows.<model id>) and let
+# window_fits() vet the result. REPLY is empty when it isn't there.
+auto_window() {
+  local f="$HOME/.claude.json"
+  [ -n "${CLAUDE_CONFIG_DIR:-}" ] && f="$CLAUDE_CONFIG_DIR/.claude.json"
+  REPLY=""
+  [ -r "$f" ] && command -v jq >/dev/null 2>&1 || return 0
+  REPLY=$(jq -r --arg id "${MODEL_ID%\[1m\]}" \
+    'first((.cachedGrowthBookFeatures, .cachedFeatureFlags) | objects | .[]
+      | objects | .windows | objects | .[$id] | numbers)' "$f" 2>/dev/null)
+  case $REPLY in *[!0-9]*) REPLY="" ;; esac
+}
+
+# Would CTX_USED tokens out of a $1-token window round to $2 percent?
+window_fits() {
+  local w=${1%%.*} d
+  case ${w:-0} in 0|*[!0-9]*) return 1 ;; esac
+  d=$(( CTX_USED * 100 - $2 * w ))
+  [ $(( 2 * ${d#-} )) -le "$w" ]
+}
+
+# used_percentage is measured against the auto-compact window (Claude Code
+# 2.1.336+), but the payload carries only the model's full window. So look the
+# window up, and show it only if it agrees with the percentage: an env var or
+# project settings can override it. With no match, show no window at all.
 seg_context() {
-  [ -n "$CTX_SIZE" ] && [ "${CTX_SIZE%%.*}" != 0 ] || return 1
-  local used size pct c
+  local used pct c size=""
   ctx_size_formatter "$CTX_USED"; used=$REPLY
-  ctx_size_formatter "$CTX_SIZE"; size=$REPLY
-  pct=$CTX_PCT
-  if [ -z "$pct" ]; then pct=$(( CTX_USED * 100 / ${CTX_SIZE%%.*} )); fi
-  round_pct "$pct"; pct=$REPLY
-  local c
+  if [ -z "$CTX_PCT" ]; then       # null before the first response
+    [ "$CTX_USED" -gt 0 ] || return 1
+    add "$I_CTX$used"; return
+  fi
+  round_pct "$CTX_PCT"; pct=$REPLY
+  saved_window
+  window_fits "$REPLY" "$pct" || auto_window
+  if   window_fits "$REPLY" "$pct";    then size=$REPLY
+  elif window_fits "$CTX_SIZE" "$pct"; then size=$CTX_SIZE
+  fi
+  if [ -n "$size" ]; then ctx_size_formatter "$size"; size="/$REPLY"; fi
   percentage_color "$pct" "$CCSL_CRIT_CTX"; c=$REPLY
   percentage_formatter "$pct"
-  add "$I_CTX$c$REPLY$RST $used/$size"
+  add "$I_CTX$c$REPLY$RST $used$size"
 }
 
 # Shared renderer for both rate-limit windows. Three visual levels: the label

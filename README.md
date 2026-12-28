@@ -9,7 +9,7 @@ A status line for [Claude Code](https://code.claude.com/docs/en/statusline) show
 | | | |
 |---|---|---|
 | 🤖 | **Model** | Which model you're on, plus reasoning effort — easy to lose track of after `/model` or `/effort`. |
-| 🧠 | **Context** | Percent used and raw tokens: keep going, `/compact`, or start fresh. |
+| 🧠 | **Context** | How close you are to auto-compact, and raw tokens: keep going, `/compact`, or start fresh. |
 | ⏳ | **5h limit** | How much of the 5-hour window you've spent, and when it resets. |
 | 📅 | **7d limit** | The same for the week, so you see it coming. |
 
@@ -97,8 +97,9 @@ Preview any combination without launching Claude Code: `./statusline.sh --demo`.
 ## Good to know
 
 - **Rate limits need a Pro or Max plan.** Claude Code doesn't send them on API-key auth, and they only arrive after a session's first response — as does the context data.
+- **Context is measured against your auto-compact window**, so `10% 57k/600k` means 10% of the way to compaction. Claude Code before 2.1.336 measures against the model's full window, so you see that instead. If the script can't tell the window's size, you see just `10% 57k` — see [Troubleshooting](#troubleshooting).
 - **Effort shows only on models that support it.**
-- **`jq` is optional.** Used if you have it, otherwise the script parses the JSON itself.
+- **`jq` is optional, but worth having.** Without it the script parses the JSON itself, but can't look up your auto-compact window, so context usually shows without a size.
 
 ## Troubleshooting
 
@@ -107,6 +108,8 @@ Preview any combination without launching Claude Code: `./statusline.sh --demo`.
 | Nothing shows up | Check `chmod +x` and the path in `settings.json`, then try `./statusline.sh --demo` |
 | Nothing on Windows | No Git Bash, so a Bash script has nothing to run it — install [Git for Windows](https://git-scm.com/download/win) and restart |
 | No rate limits | API-key auth, or before the first response — check `/usage` for your plan |
+| Context has no window size (`10% 57k`) | Install `jq`. If you already have it, pick a size with `/autocompact` |
+| No context at all | Normal before a session's first response and right after `/compact` — it appears with the next one |
 | Garbled characters | Your font lacks the glyphs: `CCSL_ICONS=unicode` or `none` |
 | Colors look off | They come from your terminal theme; `CCSL_COLOR=never` turns them off |
 
